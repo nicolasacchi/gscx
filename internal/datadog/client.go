@@ -7,7 +7,7 @@
 // Retry policy. The aggregate endpoint is a POST but strictly read-only, so
 // unlike a mutating POST it is safe to repeat. clicore's httpclient refuses to
 // retry a POST after a network error (a write may already have committed) and
-// retries 429/5xx with a Retry-After-aware backoff. This client therefore runs
+// retries a 5xx only for POSTs marked read-only. This client therefore runs
 // httpclient with its own retries disabled and drives the retry loop itself:
 // network errors are retried using httpclient.ShouldRetryNetwork as if the
 // call were a GET (still never retrying permanent errors such as TLS failures
@@ -88,7 +88,10 @@ func New(o Options) (*Client, error) {
 	if base == "" {
 		base = BaseURL(o.Site)
 	}
-	hopts := []httpclient.Option{httpclient.WithMaxRetries(0)}
+	// The aggregate POST only reads. Marking it read-only makes httpclient report
+	// a 5xx as an error (with the status) instead of a plain response, which is
+	// what the retry loop in aggregate keys on.
+	hopts := []httpclient.Option{httpclient.WithMaxRetries(0), httpclient.WithReadOnlyPOST(func(string) bool { return true })}
 	if o.HTTPClient != nil {
 		hopts = append(hopts, httpclient.WithHTTPClient(o.HTTPClient))
 	}
