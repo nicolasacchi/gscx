@@ -373,6 +373,53 @@ func TestRateLimitIsRetriedThenSucceeds(t *testing.T) {
 	}
 }
 
+func TestServerErrorOnReadPostIsRetriedThenSucceeds(t *testing.T) {
+	for name, call := range map[string]func(c *Client) error{
+		"record": func(c *Client) error {
+			_, err := c.QueryRecord(context.Background(), Target{Origin: "https://www.example.com"}, nil)
+			return err
+		},
+		"history": func(c *Client) error {
+			_, err := c.QueryHistory(context.Background(), Target{Origin: "https://www.example.com"}, nil, 0)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := recordJSON
+			if name == "history" {
+				body = historyJSON
+			}
+			c, f := newTestClient(t, func(w http.ResponseWriter, r *http.Request, n int) {
+				if n < 3 {
+					w.Header().Set("Retry-After", "0")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				reply(body)(w, r, n)
+			})
+			if err := call(c); err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if len(f.reqs) != 3 {
+				t.Errorf("requests = %d, want 3 (2x503 + ok)", len(f.reqs))
+			}
+		})
+	}
+}
+
+func TestIsReadQuery(t *testing.T) {
+	for u, want := range map[string]bool{
+		DefaultBaseURL + recordPath + "?key=k":  true,
+		DefaultBaseURL + historyPath + "?key=k": true,
+		DefaultBaseURL + "/v1/other:write":      false,
+		"%zz":                                   false,
+	} {
+		if got := isReadQuery(u); got != want {
+			t.Errorf("isReadQuery(%q) = %v, want %v", u, got, want)
+		}
+	}
+}
+
 func TestRateLimitExhaustedIsRateLimitedError(t *testing.T) {
 	c, f := newTestClient(t, func(w http.ResponseWriter, _ *http.Request, _ int) {
 		w.Header().Set("Retry-After", "0")

@@ -104,7 +104,9 @@ func New(o Options) (*Client, error) {
 	if base == "" {
 		base = DefaultBaseURL
 	}
-	hopts := []httpclient.Option{}
+	// Both endpoints are POST queries that only read data, so they keep the
+	// 5xx and network-error retries a write would not get.
+	hopts := []httpclient.Option{httpclient.WithReadOnlyPOST(isReadQuery)}
 	if o.HTTPClient != nil {
 		hopts = append(hopts, httpclient.WithHTTPClient(o.HTTPClient))
 	}
@@ -118,6 +120,16 @@ func New(o Options) (*Client, error) {
 		logf:     o.Logf,
 		interval: o.MinInterval,
 	}, nil
+}
+
+// isReadQuery reports whether a request URL targets one of the two read-only
+// query endpoints.
+func isReadQuery(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	return strings.HasSuffix(u.Path, recordPath) || strings.HasSuffix(u.Path, historyPath)
 }
 
 // uaAuth only sets the User-Agent: the key travels in the query string.
