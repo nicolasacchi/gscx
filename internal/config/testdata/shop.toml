@@ -1,0 +1,63 @@
+# A complete config for an invented shop, used by the tests of internal/config,
+# internal/datadog and internal/commands. The page types cover what the rules
+# can express: paginated variants told apart by path or by query string, a
+# hyphen escaped for Datadog, sub-requests that are not pages.
+site = 'sc-domain:example.com'
+sitemaps = ['https://www.example.com/sitemaps/sitemap.xml.gz']
+
+[datadog]
+query = 'service:web'
+
+[crux]
+origin = 'https://www.example.com'
+
+[[page_types]]
+name = 'home'
+path = '^/$'
+dd_query = '@http.url_details.path:\/'
+
+[[page_types]]
+name = 'category_paged'
+path = '^/[^/]+\.list/\d+/?$'
+dd_query = '@http.url_details.path:*.list\/*'
+
+[[page_types]]
+name = 'category'
+path = '^/[^/]+\.list$'
+dd_query = '@http.url_details.path:*.list'
+
+[[page_types]]
+name = 'product'
+path = '^/[^/]+\.html$'
+dd_query = '@http.url_details.path:*.html'
+
+[[page_types]]
+name = 'brand_paged'
+path = '^/brands/[^/]+/?$'
+query = '(^|&)page='
+dd_query = '@http.url_details.path:\/brands\/* @http.url:*page=*'
+
+[[page_types]]
+name = 'brand'
+path = '^/brands(/|$)'
+dd_query = '@http.url_details.path:(\/brands OR \/brands\/*)'
+
+[[page_types]]
+name = 'blog'
+path = '^/blog(/|$)'
+dd_query = '@http.url_details.path:(\/blog OR \/blog\/*)'
+
+[[page_types]]
+name = 'guide'
+path = '^/buying-guides(/|$)'
+dd_query = '@http.url_details.path:(\/buying\-guides OR \/buying\-guides\/*)'
+
+[[page_types]]
+name = 'sitemap'
+path = '^/sitemaps/'
+dd_query = '@http.url_details.path:\/sitemaps\/*'
+
+[[page_types]]
+name = 'fragment'
+path = '^/(items/(track|[^/]+/(price|more))|menu$|assets/)'
+dd_query = '@http.url_details.path:(\/items\/track* OR \/items\/*\/price OR \/items\/*\/more* OR \/menu OR \/assets\/*)'
