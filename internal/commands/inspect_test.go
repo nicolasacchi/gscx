@@ -694,14 +694,20 @@ func TestGSCInspectorAgainstFakeServer(t *testing.T) {
 // stdout. Flag state is reset afterwards so tests do not leak into each other.
 func runCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	var buf bytes.Buffer
+	out, _, err := runCLIWithStderr(t, args...)
+	return out, err
+}
+
+func runCLIWithStderr(t *testing.T, args ...string) (string, string, error) {
+	t.Helper()
+	var buf, errBuf bytes.Buffer
 	resetCLIState() // cobra keeps flag values between Execute calls
 	t.Cleanup(resetCLIState)
 	rootCmd.SetOut(&buf)
-	rootCmd.SetErr(io.Discard)
+	rootCmd.SetErr(&errBuf)
 	rootCmd.SetArgs(args)
 	err := rootCmd.ExecuteContext(context.Background())
-	return buf.String(), err
+	return buf.String(), errBuf.String(), err
 }
 
 func resetCLIState() {
@@ -718,9 +724,12 @@ func resetCLIState() {
 	flagCwvURLs, flagCwvSample, flagCwvTypes, flagCwvSince = nil, 0, nil, "30d"
 	flagCwvSitemaps, flagCwvFromMaps, flagCwvConcurrent, flagCwvWeeks = nil, false, 4, 25
 	flagCrawlWithCoverage, flagPathsType = false, ""
+	flagConfigReveal = false
+	aqOpts = analyticsQueryOpts{RowLimit: 1000}
 	for _, n := range []string{"per-type", "fresh-days", "seed", "budget", "per-minute"} {
 		inspectBatchCmd.Flags().Lookup(n).Changed = false
 	}
+	rootCmd.PersistentFlags().Lookup("limit").Changed = false // an explicit 0 means all rows
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
 	rootCmd.SetArgs(nil)
