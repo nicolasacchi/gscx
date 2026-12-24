@@ -125,9 +125,14 @@ gscx cwv --sample 10 --type product --type category
 
 Output is JSON. `--jq` applies a [gjson](https://github.com/tidwall/gjson)
 path. Under Claude Code (`CLAUDECODE=1`) lists are capped at 100 rows unless
-`--limit` is given; `--limit 0` returns every row. A capped list carries a
-`truncated` object, and since the cap is applied before `--jq`, a warning is
-printed on stderr when a filter ran over a capped list.
+`--limit` is given; `--limit 0` prints every row that was read. A capped list
+carries a `truncated` object, and since the cap is applied before `--jq`, a
+warning is printed on stderr when a filter ran over a capped list.
+
+`analytics query` reads at most `--row-limit` rows (default 1000). When the request
+comes back full, the output has `"row_limit_reached": true`, `truncated` gives
+`total_at_least` instead of `total`, and a note on stderr points to `--all`, which
+reads every row.
 
 ## Page types
 

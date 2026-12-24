@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/nicolasacchi/clicore/cobrahelp"
 	"github.com/nicolasacchi/gscx/internal/config"
 	"github.com/nicolasacchi/gscx/internal/gsc"
 	"github.com/nicolasacchi/gscx/internal/output"
@@ -78,7 +79,7 @@ func SetVersion(v string) {
 
 // Execute runs the CLI.
 func Execute(ctx context.Context) error {
-	return rootCmd.ExecuteContext(ctx)
+	return cobrahelp.ExecuteContext(ctx, rootCmd)
 }
 
 func init() {
@@ -121,8 +122,8 @@ func dbPath() string {
 
 func userAgent() string { return "gscx/" + version }
 
-// newGSC builds the Search Console client.
-func newGSC(ctx context.Context) (*searchconsole.Service, error) {
+// newGSC builds the Search Console client; tests point it at a local server.
+var newGSC = func(ctx context.Context) (*searchconsole.Service, error) {
 	return gsc.NewService(ctx, credentialsFile(), userAgent())
 }
 

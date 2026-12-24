@@ -137,7 +137,7 @@ func Load(path string) (Config, error) {
 	var fileCfg Config
 	md, err := toml.Decode(string(b), &fileCfg)
 	if err != nil {
-		return cfg, fmt.Errorf("parse %s: %w", path, err)
+		return cfg, fmt.Errorf("parse %s: %w", path, config.SafeParseError(err))
 	}
 	merge(&cfg, fileCfg, md)
 	return cfg, nil

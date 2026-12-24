@@ -1,12 +1,19 @@
 package commands
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nicolasacchi/gscx/internal/gscdate"
+	"github.com/tidwall/gjson"
+	"google.golang.org/api/option"
 	searchconsole "google.golang.org/api/searchconsole/v1"
 )
 
@@ -197,5 +204,64 @@ func TestValidateQuickWinThresholds(t *testing.T) {
 		if err := validateQuickWinThresholds(th); err == nil || !strings.Contains(err.Error(), wantFlag) {
 			t.Errorf("%s: err = %v", wantFlag, err)
 		}
+	}
+}
+
+// serveQueries points the Search Console client at a local server that holds
+// total rows of the query dimension.
+func serveQueries(t *testing.T, total int) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req searchconsole.SearchAnalyticsQueryRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		rows := []map[string]any{}
+		for i := int(req.StartRow); i < min(int(req.StartRow+req.RowLimit), total); i++ {
+			rows = append(rows, map[string]any{"keys": []string{fmt.Sprintf("q%d", i)}, "clicks": 1})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"rows": rows})
+	}))
+	old := newGSC
+	newGSC = func(ctx context.Context) (*searchconsole.Service, error) {
+		return searchconsole.NewService(ctx, option.WithEndpoint(srv.URL), option.WithoutAuthentication())
+	}
+	t.Cleanup(func() { srv.Close(); newGSC = old })
+}
+
+func TestAnalyticsQueryRowLimit(t *testing.T) {
+	t.Setenv("CLAUDECODE", "1")
+	for _, tc := range []struct {
+		name    string
+		total   int
+		args    []string
+		count   int64
+		reached bool
+		trunc   string // the truncated object, "" when absent
+	}{
+		{"limit 0 stops at the row limit", 1500, []string{"--limit", "0"}, 1000, true, ""},
+		{"agent cap over a full request", 1500, nil, 1000, true, `{"truncated":true,"shown":100,"total_at_least":1000}`},
+		{"all rows", 1500, []string{"--all", "--limit", "0"}, 1500, false, ""},
+		{"all rows, capped", 1500, []string{"--all"}, 1500, false, `{"truncated":true,"shown":100,"total":1500}`},
+		{"fewer rows than the row limit", 150, nil, 150, false, `{"truncated":true,"shown":100,"total":150}`},
+		{"small row limit", 1500, []string{"--row-limit", "10"}, 10, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			serveQueries(t, tc.total)
+			args := append(cliBase(t.TempDir()+"/x.db"), "analytics", "query", "--dimensions", "query")
+			out, notes, err := runCLIWithStderr(t, append(args, tc.args...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			j := gjson.Parse(out)
+			if j.Get("row_count").Int() != tc.count || j.Get("row_limit_reached").Exists() != tc.reached {
+				t.Errorf("row_count = %s, row_limit_reached = %q; want %d, %v", j.Get("row_count"), j.Get("row_limit_reached"), tc.count, tc.reached)
+			}
+			if got := j.Get("truncated|@ugly").Raw; got != tc.trunc {
+				t.Errorf("truncated = %s, want %s", got, tc.trunc)
+			}
+			if strings.Contains(notes, "--all") != tc.reached {
+				t.Errorf("stderr = %q, row limit reached = %v", notes, tc.reached)
+			}
+		})
 	}
 }

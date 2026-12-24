@@ -36,7 +36,7 @@ Report (CrUX) API.
 | `doctor` | all | config, page types, credentials, Search Console permission, store, Datadog, CrUX key |
 | `config path/show/init` | — | `show` masks secrets unless `--reveal` |
 | `sites list/get` | API | |
-| `analytics query` | Search Analytics | `--filter DIM:OP:EXPR` (regex server-side), `--all`, `--classify`, `--data-state` |
+| `analytics query` | Search Analytics | `--filter DIM:OP:EXPR` (regex server-side), `--all` (without it one request of `--row-limit` rows; `row_limit_reached` when full), `--classify`, `--data-state` |
 | `analytics quick-wins` | Search Analytics | position 4–10, low CTR |
 | `pages trend` | Search Analytics | distinct pages with impressions per week and page type (index proxy) |
 | `sitemaps list/get/audit` | API + HTTP | `audit --expand` walks every sitemap: URL counts, overlap, redundant |

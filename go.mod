@@ -7,7 +7,7 @@ retract [v0.1.0, v0.2.4]
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/nicolasacchi/clicore v0.1.11
+	github.com/nicolasacchi/clicore v0.1.12
 	github.com/spf13/cobra v1.10.2
 	github.com/tidwall/gjson v1.21.3
 	google.golang.org/api v0.319.0

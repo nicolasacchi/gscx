@@ -46,8 +46,11 @@ Filters are DIM:OP:EXPR, repeatable and ANDed. DIM is query, page, country,
 device or searchAppearance; OP is equals, notEquals, contains, notContains,
 includingRegex or excludingRegex. EXPR may contain colons.
 
---all pages through every row (25,000 per call) and ignores --row-limit; --limit
-only trims the printed rows (row_count is always the full count).`,
+One request reads at most --row-limit rows (default 1000). When it returns that
+many, more may exist: the output has "row_limit_reached": true and a note goes to
+stderr. --all pages through every row (25,000 per call) and ignores --row-limit.
+--limit only trims the printed rows; row_count is the number of rows read, which
+is the full count unless row_limit_reached is set.`,
 	Example: `  gscx analytics query --dimensions page --row-limit 10 --classify
   gscx analytics query --dimensions query --filter 'page:includingRegex:/blog/'
   gscx analytics query --dimensions date --start-date 2026-09-01 --end-date 2026-09-27`,
@@ -73,6 +76,7 @@ type analyticsQueryResult struct {
 	Site                    string               `json:"site"`
 	Request                 analyticsRequestEcho `json:"request"`
 	RowCount                int                  `json:"row_count"`
+	RowLimitReached         bool                 `json:"row_limit_reached,omitempty"`
 	Rows                    []map[string]any     `json:"rows"`
 	ResponseAggregationType string               `json:"response_aggregation_type,omitempty"`
 	Truncated               *output.Truncation   `json:"truncated,omitempty"`
@@ -111,7 +115,16 @@ func runAnalyticsQuery(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
+	// A single request that comes back full says nothing about how many rows
+	// exist, so the number read must not pass for the total.
+	limitReached := !aqOpts.All && len(rows) >= aqOpts.RowLimit
+	if limitReached {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "note: the request stopped at --row-limit %d; more rows may exist, pass --all to read every row\n", aqOpts.RowLimit)
+	}
 	shown, trunc := output.Cap(rows, flagLimit)
+	if trunc != nil && limitReached {
+		trunc.TotalAtLeast, trunc.Total = trunc.Total, 0
+	}
 	out := make([]map[string]any, 0, len(shown))
 	for _, r := range shown {
 		out = append(out, gsc.RowToMap(echo.Dimensions, r))
@@ -123,6 +136,7 @@ func runAnalyticsQuery(cmd *cobra.Command, _ []string) error {
 		Site:                    site,
 		Request:                 echo,
 		RowCount:                len(rows),
+		RowLimitReached:         limitReached,
 		Rows:                    out,
 		ResponseAggregationType: aggType,
 		Truncated:               trunc,
@@ -421,7 +435,7 @@ func init() {
 	f.StringVar(&aqOpts.Type, "type", "", "search type: web|image|video|news|discover|googleNews (default web)")
 	f.StringVar(&aqOpts.DataState, "data-state", "", "final|all|hourly_all (all includes fresh partial data; hour needs hourly_all)")
 	f.StringVar(&aqOpts.AggregationType, "aggregation-type", "", "auto|byPage|byProperty|byNewsShowcasePanel")
-	f.IntVar(&aqOpts.RowLimit, "row-limit", 1000, "rows per request, 1-25000 (ignored with --all)")
+	f.IntVar(&aqOpts.RowLimit, "row-limit", 1000, "rows to read in the one request, 1-25000 (ignored with --all)")
 	f.IntVar(&aqOpts.StartRow, "start-row", 0, "zero-based first row")
 	f.BoolVar(&aqOpts.All, "all", false, "paginate through every row (25,000 per call)")
 	f.BoolVar(&aqOpts.Classify, "classify", false, "add page_type to each row (requires the page dimension)")

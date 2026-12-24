@@ -56,11 +56,13 @@ func Emit(w io.Writer, v any, jq string) error {
 }
 
 // Truncation describes a capped row list. It is embedded in outputs as
-// "truncated" so agents can tell a partial list from a complete one.
+// "truncated" so agents can tell a partial list from a complete one. Either
+// Total or, when the full count is not known, TotalAtLeast is set.
 type Truncation struct {
-	Truncated bool `json:"truncated"`
-	Shown     int  `json:"shown"`
-	Total     int  `json:"total"`
+	Truncated    bool `json:"truncated"`
+	Shown        int  `json:"shown"`
+	Total        int  `json:"total,omitempty"`
+	TotalAtLeast int  `json:"total_at_least,omitempty"`
 }
 
 // Unlimited is the --limit value meaning "no cap, even under CLAUDECODE".
